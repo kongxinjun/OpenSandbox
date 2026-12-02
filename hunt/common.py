@@ -36,6 +36,13 @@ def server(config: str = "docker.toml", env: dict | None = None, log: str = "/tm
             # purge() and the fixed port assume one hunt run per daemon at a time.
             raise RuntimeError(f"port {PORT} busy: another hunt run is active")
     cfg = Path(__file__).resolve().parent / "config" / config
+    if os.environ.get("HUNT_EXECD_IMAGE"):
+        # Same config with another execd image (e.g. a fix branch build).
+        alt = Path("/tmp/osb-hunt") / f"alt-{config}"
+        alt.parent.mkdir(parents=True, exist_ok=True)
+        alt.write_text(cfg.read_text().replace('execd_image = "osb-hunt/execd:dev"',
+                                               f'execd_image = "{os.environ["HUNT_EXECD_IMAGE"]}"'))
+        cfg = alt
     Path("/tmp/osb-hunt/mounts").mkdir(parents=True, exist_ok=True)
     full_env = {**os.environ, "SANDBOX_CONFIG_PATH": str(cfg), **(env or {})}
     full_env.pop("VIRTUAL_ENV", None)

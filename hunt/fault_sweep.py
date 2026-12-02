@@ -33,11 +33,11 @@ from pathlib import Path
 
 import requests
 
-from hunt.common import ROOT, inventory, purge
+from hunt.common import ROOT, SERVER_DIR, inventory, purge
 
 _cfg = "docker-egress.toml" if "create_egress" in sys.argv else "docker.toml"
 os.environ["SANDBOX_CONFIG_PATH"] = str(Path(__file__).resolve().parent / "config" / _cfg)
-sys.path.insert(0, str(ROOT / "server"))
+sys.path.insert(0, str(SERVER_DIR))  # HUNT_SERVER_DIR verifies a fix branch
 
 import docker  # noqa: E402
 from docker.api.client import APIClient  # noqa: E402
