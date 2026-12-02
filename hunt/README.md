@@ -130,6 +130,7 @@ hunt/k8s/teardown.sh                   # PRUNE=1 also removes the images
 |---|---|
 | `p11_session_env_ansi_c` | bash session: a variable whose value has a newline / tab / control byte comes back as `$'...'` text in the next run |
 | `p13_code_stream_hangs_after_context_delete` | `/code`: deleting a context while one of its cells runs answers 200, but that run's SSE stream never ends (pings only); also before #3228. Fixed locally on `fix/execd-code-run-ends-on-context-delete` |
+| `p15_execd_cache_container_leak` | Docker: the server's temporary `sandbox-execd-<uuid>` container (reads execd artifacts, runs `tail -f /dev/null`, no labels) survives a server crash or a failed remove forever; startup reconciliation never sees it |
 | `p14_snapshot_timeout_leaves_image` | Docker snapshot vs. a 5 s Docker API timeout (`config/docker-short-timeout.toml`): no leak, the daemon cancels the commit (regression check) |
 
 `HUNT_EXECD_IMAGE=<tag>` runs any probe against another execd image (e.g. a fix-branch build).
@@ -143,6 +144,6 @@ hunt/k8s/teardown.sh                   # PRUNE=1 also removes the images
 * egress / vault: policy CRUD and enforcement, concurrent PATCH/DELETE, MITM injection, redaction, pause/resume all clean. A stale `expectedRevision` answers 409 (sidecar) where the lifecycle spec says 412. A proxied policy call racing the sandbox delete answers an undocumented 502 (state machine). Egress API is lenient: empty-body `PUT /policy` resets to deny-all, `PATCH /credential-vault` with `null` bumps the revision.
 * SDK differential: Python / Go / TS agree on 13 of 14 scenarios; the 14th is the 422 validation error (each SDK reports it differently, none with a message).
 * fault_sweep: `create_pvc` still leaks the auto-created volume at k=3 (inspect after create); `snapshot` k=10 (inspect after a successful commit) leaves the image of a Failed snapshot until the record is deleted; `create_egress`, `restore`, `snapshot_delete` clean.
-* chaos: server SIGKILL at any point of create/egress create/pause/resume/snapshot/delete/renew and a Docker API cut leave nothing orphaned after restart; during the cut, create/delete answer a plain-text `500 Internal Server Error` (unhandled `requests.ConnectionError`, no generic exception handler).
+* chaos: the execd cache container leaks when the server dies while it exists (p15; found by listing all containers after the chaos run, the chaos check itself only looked at labelled ones). Otherwise, server SIGKILL at any point of create/egress create/pause/resume/snapshot/delete/renew and a Docker API cut leave nothing orphaned after restart; during the cut, create/delete answer a plain-text `500 Internal Server Error` (unhandled `requests.ConnectionError`, no generic exception handler).
 * Go: `-race` clean for execd, egress and the controller (envtest); fuzz targets clean except the bash differential above.
 * kind: pause/resume through the commit Job and registry keeps the rootfs; proxy and Pod-IP paths fine; deletes while Paused/Pausing clean up everything.
