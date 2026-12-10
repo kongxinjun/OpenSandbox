@@ -183,8 +183,19 @@ still runs on this main (`hunt/regress.sh` runs them one after another).
 | `p16_k8s_paused_proxy_hangs` | Kubernetes: right after Paused (and while Resuming) the server still resolves the old Pod IP from the informer cache; proxied `/proxy`, `/networkpolicy`, `/credential-vault` calls hang for the 180 s client timeout (504) while holding a pooled connection; afterwards a Paused sandbox answers 404 `POD_IP_NOT_AVAILABLE` "may still be starting". Docker answers 409 since #3162 / #3320. |
 | `p17_k8s_pause_while_stopping` | Kubernetes: `POST /pause` on a sandbox that is being deleted (Stopping) answers 202 (resume and snapshot answer 409). |
 | `p18_k8s_concurrent_pause_lost` | Kubernetes: two concurrent pauses (regression check; the "lost pause" seen once in `pairs` was a stale cached GET, not a lost pause). |
+| `p19_docker_delete_during_create` | Docker: a sandbox is listed as soon as its container exists; a delete in that window answers 204 and create then fails with 500; a renew answers 200 and is overwritten by create's own expiry (the sandbox dies at its original time). Fixed locally by holding the lifecycle lock in create. |
+| `p20_docker_egress_api_exited_sandbox` | Docker: an egress sandbox whose container exited answers /networkpolicy and /credential-vault with 502 (the egress API goes through execd's /proxy route; #3320 judges it by the sidecar). |
 
 ### Not covered (why)
 
 * fast-sandbox (fsb): needs Firecracker, i.e. `/dev/kvm` on the node; the Colima VM has no KVM (`nestedVirtualization: false`), enabling it means restarting the shared VM.
 * Pools / poolRef, agent-sandbox provider, ingress gateway mode, ConfigMap tenants under kgate faults: not exercised dynamically this round.
+
+### Results (2026-12-10, main `ac2b0c969`)
+
+* Matrix: Docker 168 + K8s 168 + Docker-with-egress 96 cells. Violations: Docker renew in Pending/Restoring is lost (p19); K8s proxied calls to Paused/Resuming hang 180 s (p16), Failed/Terminated answer 502; K8s pause on a Stopping sandbox answers 202 (p17); egress API of an exited Docker sandbox answers 502 (p20); the rest are the known no-sidecar networkpolicy/vault forwarding (private advisory) and the known snapshot-commit lock (#3127).
+* targeted: #2359's platform fail-fast never fires on a real cluster (scheduler messages always carry a "preemption: 0/N ... Preemption is not helpful" summary, which the checker treats as transient); #3319, #3184/#3337, #3352, #3267, #3320 behave.
+* pairs: K8s 56 / Docker 56 pairs; mismatches traced to the stale cached K8s GET (harness fixed) and the known commit lock.
+* K8s chaos (49 scenario runs): controller kill, API 5xx/close/slow for server and controller, cut, Pod delete/evict, BatchSandbox edits, server restart all converge; no orphans, canaries expire. Commit Job Pods can outlive a snapshot delete by > 3 min after a controller kill (GC delay). Controller `-race`: no race, no panic.
+* soak (3 x 32 min): no leaked containers, sidecars, volumes, ports, snapshot images/records, Pods, BatchSandboxes or Jobs; Docker 5xx are almost all the delete-during-create race; controller RSS grows under `-race` (not confirmed without it).
+* SDK diff (Python, Go, Kotlin, C#): 13/14 identical, the 14th is a normalization artifact.

@@ -698,7 +698,10 @@ def runtime(name: str):
     if name == "docker":
         from hunt.gate import Gate
         gate = Gate().start()
-        purge()
+        # HUNT_NO_PURGE=1: share the daemon with another hunt run (e.g. a soak)
+        no_purge = os.environ.get("HUNT_NO_PURGE") == "1"
+        if not no_purge:
+            purge()
         try:
             with server(config=os.environ.get("HUNT_DOCKER_CONFIG") or ("docker-egress.toml" if EGRESS else "docker.toml"),
                         env={"DOCKER_HOST": gate.docker_host}, log="/tmp/osb-hunt/server-matrix.log"):
@@ -711,7 +714,8 @@ def runtime(name: str):
                 yield rt
         finally:
             gate.stop()
-            purge()
+            if not no_purge:
+                purge()
     else:
         kube = os.environ.get("HUNT_KUBECONFIG", str(Path.home() / ".cache/osb-hunt/kube/kind.kubeconfig"))
         yield K8sRT(httpx.Client(base_url=f"http://127.0.0.1:{os.environ.get('HUNT_PORT', '18081')}/v1",
