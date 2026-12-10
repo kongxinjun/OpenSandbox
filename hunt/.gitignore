@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+# Security findings stay local until disclosed privately.
+private/
+sdk_diff/kotlin/build/
+sdk_diff/kotlin/.gradle/
+sdk_diff/kotlin/.kotlin/
+sdk_diff/csharp/bin/
+sdk_diff/csharp/obj/

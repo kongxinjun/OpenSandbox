@@ -1,0 +1,31 @@
+# Hunt-only server config: Kubernetes runtime, server inside the kind network
+# (hunt/k8s/run_server.sh); the controller runs on the host (run_controller.sh).
+[server]
+host = "0.0.0.0"
+port = 18081
+api_key = "hunt-key"
+max_sandbox_timeout_seconds = 3600
+
+[proxy]
+resolve_internal = true
+
+[log]
+level = "INFO"
+
+[runtime]
+type = "kubernetes"
+execd_image = "osb-hunt/execd:dev"
+
+[store]
+type = "sqlite"
+path = "/tmp/server-k8s.db"
+
+[kubernetes]
+kubeconfig_path = "/kube/kind-internal.kubeconfig"
+namespace = "opensandbox"
+workload_provider = "batchsandbox"
+image_pull_policy = "IfNotPresent"
+batchsandbox_template_file = "/src/server/opensandbox_server/examples/example.batchsandbox-template.yaml"
+
+[ingress]
+mode = "direct"
