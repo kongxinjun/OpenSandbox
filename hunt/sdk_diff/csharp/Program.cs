@@ -30,7 +30,7 @@ static Dictionary<string, object?> ExecOut((Execution?, Exception?) r)
 }
 
 var domain = Environment.GetEnvironmentVariable("OSB_DOMAIN")!;
-var cfg = new ConnectionConfig { Domain = domain, ApiKey = Environment.GetEnvironmentVariable("OSB_API_KEY"), Protocol = ConnectionProtocol.Http, UseServerProxy = Environment.GetEnvironmentVariable("OSB_SERVER_PROXY") == "1" };
+var cfg = new ConnectionConfig(new ConnectionConfigOptions { Domain = domain, ApiKey = Environment.GetEnvironmentVariable("OSB_API_KEY"), Protocol = ConnectionProtocol.Http, UseServerProxy = Environment.GetEnvironmentVariable("OSB_SERVER_PROXY") == "1" });
 var image = Environment.GetEnvironmentVariable("OSB_IMAGE")!;
 var (_, e0) = await Attempt(() => Sandbox.CreateAsync(new SandboxCreateOptions { ConnectionConfig = cfg, Image = image, TimeoutSeconds = 1, SkipHealthCheck = true }));
 Emit("create_invalid_timeout", new() { ["err"] = ErrInfo(e0) });

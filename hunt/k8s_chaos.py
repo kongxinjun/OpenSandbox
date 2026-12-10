@@ -97,10 +97,10 @@ class Controller:
         self.kill()
 
 
-def gate(path, **body):
+def gate(endpoint, **body):
     with contextlib.suppress(httpx.HTTPError):
-        return httpx.request("DELETE" if path == "clear" else "POST",
-                             f"{KGATE}/rules" if path in ("rules", "clear") else f"{KGATE}/{path}",
+        return httpx.request("DELETE" if endpoint == "clear" else "POST",
+                             f"{KGATE}/rules" if endpoint in ("rules", "clear") else f"{KGATE}/{endpoint}",
                              json=body or None, timeout=5)
 
 

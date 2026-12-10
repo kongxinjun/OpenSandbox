@@ -117,7 +117,11 @@ class Soak:
             with LOCK:
                 sid = self.snaps.pop(0) if self.snaps else None
             if sid:
-                self.record(op, c.delete(f"/snapshots/{sid}"))
+                r = c.delete(f"/snapshots/{sid}")
+                self.record(op, r)
+                if r.status_code == 409:  # in use by a restored sandbox; retry later
+                    with LOCK:
+                        self.snaps.append(sid)
         elif op == "ping":
             r = c.get(f"/sandboxes/{pick}/endpoints/44772")
             self.record("endpoint", r)
@@ -155,15 +159,16 @@ def sh(cmd: str) -> str:
 
 
 def server_pid() -> int | None:
-    out = sh("pgrep -f 'opensandbox_server.main'")
-    pids = [int(p) for p in out.split()]
-    # uv run spawns python; take the newest python process
-    best = None
-    for p in pids:
-        cmd = sh(f"ps -o command= -p {p}")
-        if "python" in cmd and "uv run" not in cmd:
-            best = p
-    return best
+    # the uvicorn process is the one listening on the server port
+    out = sh(f"lsof -nP -iTCP:{os.environ.get('HUNT_PORT', '18080')} -sTCP:LISTEN -t").split()
+    if not out:
+        return None
+    # `python -m opensandbox_server.main` runs uvicorn with reload: the listener is the
+    # reloader, the app lives in its multiprocessing spawn child
+    for child in sh(f"pgrep -P {out[0]}").split():
+        if "spawn_main" in sh(f"ps -o command= -p {child}"):
+            return int(child)
+    return int(out[0])
 
 
 def proc_stats(pid: int | None) -> dict:
@@ -176,12 +181,26 @@ def proc_stats(pid: int | None) -> dict:
 
 
 def sample_docker(dc, c) -> dict:
-    cs = dc.containers.list(all=True)
+    for _ in range(5):
+        try:
+            return _sample_docker(dc, c)
+        except Exception:  # noqa: BLE001 - a container vanished mid-listing; sample again
+            time.sleep(1)
+    return {"sample_error": True}
+
+
+def _sample_docker(dc, c) -> dict:
+    cs = dc.containers.list(all=True, sparse=True)
+    for x in cs:
+        x.reload()
     lab = [x for x in cs if "opensandbox.io/id" in (x.labels or {})]
     snaps = c.get("/snapshots", params={"pageSize": 200})
     return {
         "containers": len(lab),
-        "sidecars": sum("egress" in x.name for x in lab),
+        # sidecars carry opensandbox.io/egress-sidecar-for, not opensandbox.io/id
+        "sidecars": sum("opensandbox.io/egress-sidecar-for" in (x.labels or {}) for x in cs),
+        "orphan_sidecars": sum(1 for x in cs if (x.labels or {}).get("opensandbox.io/egress-sidecar-for")
+                               and not any((y.labels or {}).get("opensandbox.io/id") == x.labels["opensandbox.io/egress-sidecar-for"] for y in lab)),
         "execd_cache": sum(x.name.startswith("sandbox-execd-") for x in cs),
         "exited": sum(x.status == "exited" for x in lab),
         "volumes": len(dc.volumes.list()),

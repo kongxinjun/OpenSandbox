@@ -195,6 +195,7 @@ class DockerRT(Runtime):
 
     def leftovers(self, sid):
         out = [f"container {x.name}" for x in self.containers(sid)]
+        out += [f"sidecar {x.name}" for x in self.dc.containers.list(all=True, filters={"label": f"opensandbox.io/egress-sidecar-for={sid}"})]
         out += [f"volume {v.name}" for v in self.dc.volumes.list(filters={"label": f"opensandbox.io/id={sid}"})]
         return out
 
